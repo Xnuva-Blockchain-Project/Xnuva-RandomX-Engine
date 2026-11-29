@@ -33,33 +33,67 @@ struct LightHasher::Impl {
     CachePtr cache;
     VMPtr vm;
     mutable std::mutex mutex;
+    LightMode active_mode{LightMode::Portable};
 
-    explicit Impl(std::span<const std::byte> seed_key)
+    bool Initialize(std::span<const std::byte> seed_key, randomx_flags flags)
+    {
+        // Destroy any VM before releasing the cache on a failed attempt.
+        vm.reset();
+        cache.reset(randomx_alloc_cache(flags));
+        if (!cache) return false;
+        randomx_init_cache(cache.get(), seed_key.data(), seed_key.size());
+        vm.reset(randomx_create_vm(
+            static_cast<randomx_flags>(flags | RANDOMX_FLAG_V2),
+            cache.get(), nullptr));
+        if (!vm) {
+            cache.reset();
+            return false;
+        }
+        return true;
+    }
+
+    explicit Impl(std::span<const std::byte> seed_key, LightMode mode)
     {
         if (seed_key.empty()) {
             throw std::invalid_argument("RandomX seed key must be nonempty");
         }
-        // No JIT/large pages: portable light-mode reference first.
-        cache.reset(randomx_alloc_cache(RANDOMX_FLAG_DEFAULT));
-        if (!cache) {
-            throw ResourceError("RandomX light cache allocation failed");
+        if (mode != LightMode::Portable && mode != LightMode::Recommended) {
+            throw std::invalid_argument("Unknown RandomX light mode");
         }
-        randomx_init_cache(cache.get(), seed_key.data(), seed_key.size());
-
-        // V2 is intentional: this is the consensus variant in XNUVA.
-        vm.reset(randomx_create_vm(RANDOMX_FLAG_V2, cache.get(), nullptr));
-        if (!vm) {
-            throw ResourceError("RandomX V2 light VM allocation failed");
+        if (mode == LightMode::Recommended) {
+            // Only light-compatible CPU features; never request full memory
+            // or large pages. Retain platform-recommended secure JIT policy.
+            const auto flags = static_cast<randomx_flags>(
+                randomx_get_flags() & (RANDOMX_FLAG_HARD_AES |
+                    RANDOMX_FLAG_JIT | RANDOMX_FLAG_SECURE |
+                    RANDOMX_FLAG_ARGON2));
+            if (flags != RANDOMX_FLAG_DEFAULT && Initialize(seed_key, flags)) {
+                active_mode = LightMode::Recommended;
+                return;
+            }
+        }
+        if (!Initialize(seed_key, RANDOMX_FLAG_DEFAULT)) {
+            throw ResourceError("RandomX V2 light cache or VM allocation failed");
         }
     }
 };
 
 LightHasher::LightHasher(std::span<const std::byte> seed_key)
-    : impl_(std::make_unique<Impl>(seed_key))
+    : LightHasher(seed_key, LightMode::Portable)
+{
+}
+
+LightHasher::LightHasher(std::span<const std::byte> seed_key, LightMode mode)
+    : impl_(std::make_unique<Impl>(seed_key, mode))
 {
 }
 
 LightHasher::~LightHasher() = default;
+
+LightMode LightHasher::ActiveMode() const noexcept
+{
+    return impl_->active_mode;
+}
 
 Digest LightHasher::Hash(std::span<const std::byte> input) const
 {
