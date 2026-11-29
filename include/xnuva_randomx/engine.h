@@ -20,11 +20,16 @@ public:
     using std::runtime_error::runtime_error;
 };
 
+// Performance policy only; both modes must produce identical V2 digests.
+enum class LightMode { Portable, Recommended };
+
 // Deterministic RandomX V2 *raw* digest; no blockchain-specific byte reversal.
 // The caller supplies the chain's consensus-defined RandomX seed/key.
 class LightHasher final {
 public:
     explicit LightHasher(std::span<const std::byte> seed_key);
+    LightHasher(std::span<const std::byte> seed_key, LightMode mode);
+    [[nodiscard]] LightMode ActiveMode() const noexcept;
     ~LightHasher();
 
     LightHasher(const LightHasher&) = delete;
