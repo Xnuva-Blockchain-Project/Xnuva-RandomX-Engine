@@ -118,3 +118,8 @@ XNUVA is part of the modular architecture **from the outset**, not an optional f
 - [Golden Standard Cryptocurrency Modernisation Handbook](https://github.com/Xnuva-Blockchain-Project/Xnuva/blob/docs/golden-standard-modernisation-handbook-v1/doc/engineering-standards/GOLDEN_STANDARD_CRYPTO_MODERNISATION.md)
 
 **This architecture is binding engineering policy for the project, not permission to alter the operational chain.**
+
+## 29 November 2026 — prospective sixth adapter
+
+**29 November 2026 — sixth currency proposal:** [Numoneta (NUMT)](https://github.com/Xnuva-Blockchain-Project/Numoneta) is the separate proposed revival of the historical AMLToken/ABTC precursor blockchain. Historical SHA256d, genesis, ledger, keys and ownership are preserved; modernisation, prospective RandomX and monetary changes require independent qualification and explicit approval. No production release or activation is implied; the existing five-currency priorities remain unchanged.
+Apply the same pinned dependency and coin-specific consensus adapter contract. Earlier five-adapter status statements are historical snapshots, not current exclusion of Numoneta.
