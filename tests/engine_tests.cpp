@@ -14,6 +14,7 @@
 
 using xnuva::randomx_foundation::Digest;
 using xnuva::randomx_foundation::LightHasher;
+using xnuva::randomx_foundation::LightMode;
 using xnuva::randomx_foundation::HashOnce;
 using xnuva::randomx_foundation::ResourceError;
 static_assert(std::is_base_of_v<std::runtime_error, ResourceError>);
@@ -88,6 +89,19 @@ int main()
         Expect(HashOnce(Bytes(key), Bytes(input)) == first,
                "Independent light context returned a different digest");
 
+        Expect(reusable.ActiveMode() == LightMode::Portable,
+               "Default mode must remain portable");
+        {
+            LightHasher optimized{Bytes(key), LightMode::Recommended};
+            Expect(optimized.Hash(Bytes(input)) == first,
+                   "Recommended light mode differs from portable V2 vector");
+            Expect(optimized.Hash(Bytes(input)) == first,
+                   "Repeated recommended hashes differ");
+            std::cout << "Recommended request active mode: "
+                      << (optimized.ActiveMode() == LightMode::Recommended
+                          ? "recommended" : "portable fallback") << '\n';
+        }
+
         // Existing XNUVA serialized 80-byte header and its seed block ID
         // in INTERNAL byte order. This fixture tests byte-order boundaries.
         const auto header = DecodeHex(
@@ -108,6 +122,19 @@ int main()
                "80-byte header RandomX V2 reference mismatch");
         Expect(h == header_hasher.Hash(header),
                "Header and generic hash APIs disagree");
+
+        {
+            LightHasher optimized{seed, LightMode::Recommended};
+            Expect(optimized.Hash80ByteHeader(header) == h,
+                   "Recommended 80-byte header digest differs");
+            auto changed = header;
+            changed.back() ^= std::byte{1};
+            Expect(optimized.Hash80ByteHeader(changed) ==
+                   header_hasher.Hash80ByteHeader(changed),
+                   "Modified header light-mode parity failed");
+            Expect(optimized.Hash80ByteHeader(header) == h,
+                   "Original digest not recovered after changed input");
+        }
 
         bool wrong_size_rejected = false;
         try {
