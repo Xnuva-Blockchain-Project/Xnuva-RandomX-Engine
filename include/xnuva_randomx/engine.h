@@ -29,7 +29,15 @@ class LightHasher final {
 public:
     explicit LightHasher(std::span<const std::byte> seed_key);
     LightHasher(std::span<const std::byte> seed_key, LightMode mode);
+    LightHasher(std::span<const std::byte> seed_key, LightMode mode,
+                std::size_t worker_count);
     [[nodiscard]] LightMode ActiveMode() const noexcept;
+    [[nodiscard]] std::size_t WorkerCount() const noexcept;
+    // Workers share one immutable seed cache; each owns an isolated VM.
+    [[nodiscard]] Digest HashForWorker(std::size_t worker_index,
+        std::span<const std::byte> input) const;
+    [[nodiscard]] Digest Hash80ByteHeaderForWorker(std::size_t worker_index,
+        std::span<const std::byte> serialized_header) const;
     ~LightHasher();
 
     LightHasher(const LightHasher&) = delete;
