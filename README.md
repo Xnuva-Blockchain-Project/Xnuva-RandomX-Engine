@@ -9,6 +9,7 @@
 | Zeus (ZUS) | Sestovi (SEZQ) | Sestertius |
 | XNUVA (XNUV) | Duprezo (DPZE) | Dupondius |
 | Hopium (HOPE) | Asveru (ASVR) | As |
+| AMLToken/ABTC precursor (revival) | Numoneta (NUMT) | Nummus / moneta |
 
 The names are inspired by Roman imperial coinage, with five different vowel endings. They supersede the earlier EuropaX, TaoX, ZeusX and HopiumX naming proposals and the previous intention to retain XNUVA as a coin name. Existing network names, source paths, historical checkpoint labels and released binaries remain valid until a separately qualified transition. No re-genesis, coin swap, balance migration, key change or consensus change is authorised by branding. Supply ranking is provisional pending monetary audit; no fixed exchange ratios or values. Formal trademark/domain clearance and independent AI association tests remain outstanding. The umbrella project, engine, game and domain names remain existing identities until separately selected. See https://europazeus.org/project-identity.html.
 
@@ -31,7 +32,9 @@ The project authorises inclusion of this exact pinned foundation revision in Den
 
 ## Shared module architecture policy
 
-**Design standard (21 November 2026):** [Modular RandomX integration architecture](docs/MODULAR-RANDOMX-ARCHITECTURE.md). The shared module is intended for **all five independent blockchains: XNUVA, TAO, ERA, ZUS and HOPE**, each with a **pinned, versioned C++ dependency** and its own isolated consensus adapter. **XNUVA is the fifth adapter**; because it already runs RandomX v2, its adoption is a separate bit-for-bit compatibility refactor, **not** a new hard fork. Changes to the engine are **not automatically propagated** to other coins; each adoption requires independent verification. The module is a build-time dependency, not a hot-swappable plugin. See also the [coin-specific release gates](docs/COIN-INTEGRATION.md).
+**Design standard (21 November 2026):** [Modular RandomX integration architecture](docs/MODULAR-RANDOMX-ARCHITECTURE.md). The shared module is intended for the **five existing independent blockchains: XNUVA, TAO, ERA, ZUS and HOPE**, with Numoneta as a separate prospective sixth adapter, each with a **pinned, versioned C++ dependency** and its own isolated consensus adapter. **XNUVA is the fifth adapter**; because it already runs RandomX v2, its adoption is a separate bit-for-bit compatibility refactor, **not** a new hard fork. Changes to the engine are **not automatically propagated** to other coins; each adoption requires independent verification. The module is a build-time dependency, not a hot-swappable plugin. See also the [coin-specific release gates](docs/COIN-INTEGRATION.md).
+
+**29 November 2026 — sixth currency proposal:** [Numoneta (NUMT)](https://github.com/Xnuva-Blockchain-Project/Numoneta) is the separate proposed revival of the historical AMLToken/ABTC precursor blockchain. Historical SHA256d, genesis, ledger, keys and ownership are preserved; modernisation, prospective RandomX and monetary changes require independent qualification and explicit approval. No production release or activation is implied; the existing five-currency priorities remain unchanged.
 
 ## Goal
 
@@ -95,7 +98,7 @@ checkout is **not automatically proven** to match the pinned revision.
 
 ## Integration strategy
 
-Each of the five coins may eventually include this dedicated repository as a pinned dependency
+Each existing coin, and Numoneta subject to separate revival qualification, may eventually include this dedicated repository as a pinned dependency
 once tests and audit gates pass:
 
 ```cmake
