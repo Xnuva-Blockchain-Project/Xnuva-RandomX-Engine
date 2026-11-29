@@ -32,3 +32,7 @@ All gates OPEN. Start with existing RandomX V2 as a comparison baseline; do not 
 - Aurzola Transition Release 1 remains the immediate priority.
 
 See [Golden Standard](https://github.com/Xnuva-Blockchain-Project/Golden-Standard-Modernisation) and the [QuantumShield threat model](https://github.com/Xnuva-Blockchain-Project/Xnuva-QuantumShield/blob/main/docs/RESEARCH.md).
+
+## Prospective adopters
+
+Aurzola, Denzuve, Sestovi, Duprezo, Asveru and Numoneta (NUMT, separate revival proposal). **29 November 2026 — sixth currency proposal:** [Numoneta (NUMT)](https://github.com/Xnuva-Blockchain-Project/Numoneta) is the separate proposed revival of the historical AMLToken/ABTC precursor blockchain. Preserve historical SHA256d, genesis, ledger, keys and ownership; prospective RandomX and monetary changes require independent qualification and explicit approval. No production release or activation is implied; the existing five-currency priorities remain unchanged.
