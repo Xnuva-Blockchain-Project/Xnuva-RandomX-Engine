@@ -8,10 +8,17 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <stdexcept>
 
 namespace xnuva::randomx_foundation {
 
 using Digest = std::array<std::uint8_t, 32>;
+
+// Local resource failure, never evidence of an invalid remote proof.
+class ResourceError : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
 
 // Deterministic RandomX V2 *raw* digest; no blockchain-specific byte reversal.
 // The caller supplies the chain's consensus-defined RandomX seed/key.
