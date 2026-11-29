@@ -42,14 +42,14 @@ struct LightHasher::Impl {
         // No JIT/large pages: portable light-mode reference first.
         cache.reset(randomx_alloc_cache(RANDOMX_FLAG_DEFAULT));
         if (!cache) {
-            throw std::runtime_error("RandomX light cache allocation failed");
+            throw ResourceError("RandomX light cache allocation failed");
         }
         randomx_init_cache(cache.get(), seed_key.data(), seed_key.size());
 
         // V2 is intentional: this is the consensus variant in XNUVA.
         vm.reset(randomx_create_vm(RANDOMX_FLAG_V2, cache.get(), nullptr));
         if (!vm) {
-            throw std::runtime_error("RandomX V2 light VM allocation failed");
+            throw ResourceError("RandomX V2 light VM allocation failed");
         }
     }
 };
@@ -117,14 +117,14 @@ struct FullHasher::Impl {
 
         cache.reset(randomx_alloc_cache(RANDOMX_FLAG_DEFAULT));
         if (!cache) {
-            throw std::runtime_error("RandomX full-mode cache allocation failed");
+            throw ResourceError("RandomX full-mode cache allocation failed");
         }
 
         randomx_init_cache(cache.get(), seed_key.data(), seed_key.size());
 
         dataset.reset(randomx_alloc_dataset(RANDOMX_FLAG_DEFAULT));
         if (!dataset) {
-            throw std::runtime_error("RandomX dataset allocation failed");
+            throw ResourceError("RandomX dataset allocation failed");
         }
 
         const unsigned long count = randomx_dataset_item_count();
@@ -179,8 +179,7 @@ struct FullHasher::Impl {
                 dataset.get()));
 
             if (!worker->vm) {
-                throw std::runtime_error(
-                    "RandomX V2 mining VM creation failed");
+                throw ResourceError("RandomX V2 mining VM creation failed");
             }
 
             workers.push_back(std::move(worker));
