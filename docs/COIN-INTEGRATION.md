@@ -44,7 +44,6 @@ XNUVA is **already a RandomX blockchain**. Its planned adapter is a strictly com
 | ERA | Legacy PoW | Audit live/historical algorithm and all difficulty rules before implementation. |
 | ZUS | Hybrid PoW + PoS | Change only prospective PoW. Preserve all stake paths and hybrid chain-selection semantics. |
 | HOPE | Hybrid PoW + PoS | Change only prospective PoW. Preserve all stake paths and hybrid chain-selection semantics. |
-
 | Numoneta (NUMT) / AMLToken precursor | Historical SHA256d PoW | Separate prospective sixth adapter; preserve all authenticated historical SHA256d blocks, original monetary rules, genesis and ownership. RandomX only after separate revival, consensus review, qualification and activation approval. |
 
 **The shared engine must never implement a coin's consensus activation in
