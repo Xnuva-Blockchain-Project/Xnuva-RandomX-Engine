@@ -10,10 +10,14 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <type_traits>
 
 using xnuva::randomx_foundation::Digest;
 using xnuva::randomx_foundation::LightHasher;
 using xnuva::randomx_foundation::HashOnce;
+using xnuva::randomx_foundation::ResourceError;
+static_assert(std::is_base_of_v<std::runtime_error, ResourceError>);
+static_assert(!std::is_base_of_v<std::invalid_argument, ResourceError>);
 
 namespace {
 std::span<const std::byte> Bytes(std::string_view str)
@@ -59,6 +63,16 @@ void Expect(bool ok, std::string_view why)
 int main()
 {
     try {
+        // Exercise the public exception contract without exhausting host memory.
+        bool resource_error_typed = false;
+        try {
+            throw ResourceError("synthetic local resource failure");
+        } catch (const ResourceError& e) {
+            resource_error_typed = std::string_view(e.what()) ==
+                "synthetic local resource failure";
+        }
+        Expect(resource_error_typed, "Resource error contract failed");
+
         // Existing XNUVA V2 reference, RAW RandomX digest order.
         constexpr std::string_view key{"test key 000"};
         constexpr std::string_view input{"This is a test"};
