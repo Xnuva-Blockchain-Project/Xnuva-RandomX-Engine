@@ -30,29 +30,40 @@ using VMPtr = std::unique_ptr<randomx_vm, VMDeleter>;
 } // namespace
 
 struct LightHasher::Impl {
+    struct Worker {
+        VMPtr vm;
+        mutable std::mutex mutex;
+    };
     CachePtr cache;
-    VMPtr vm;
-    mutable std::mutex mutex;
+    std::vector<std::unique_ptr<Worker>> workers;
     LightMode active_mode{LightMode::Portable};
 
-    bool Initialize(std::span<const std::byte> seed_key, randomx_flags flags)
+    bool Initialize(std::span<const std::byte> seed_key, randomx_flags flags,
+                    std::size_t worker_count)
     {
-        // Destroy any VM before releasing the cache on a failed attempt.
-        vm.reset();
+        // Every VM must be destroyed before its seed cache.
+        workers.clear();
         cache.reset(randomx_alloc_cache(flags));
         if (!cache) return false;
         randomx_init_cache(cache.get(), seed_key.data(), seed_key.size());
-        vm.reset(randomx_create_vm(
-            static_cast<randomx_flags>(flags | RANDOMX_FLAG_V2),
-            cache.get(), nullptr));
-        if (!vm) {
-            cache.reset();
-            return false;
+        workers.reserve(worker_count);
+        for (std::size_t i = 0; i < worker_count; ++i) {
+            auto worker = std::make_unique<Worker>();
+            worker->vm.reset(randomx_create_vm(
+                static_cast<randomx_flags>(flags | RANDOMX_FLAG_V2),
+                cache.get(), nullptr));
+            if (!worker->vm) {
+                workers.clear();
+                cache.reset();
+                return false;
+            }
+            workers.push_back(std::move(worker));
         }
         return true;
     }
 
-    explicit Impl(std::span<const std::byte> seed_key, LightMode mode)
+    explicit Impl(std::span<const std::byte> seed_key, LightMode mode,
+                  std::size_t worker_count)
     {
         if (seed_key.empty()) {
             throw std::invalid_argument("RandomX seed key must be nonempty");
@@ -60,31 +71,39 @@ struct LightHasher::Impl {
         if (mode != LightMode::Portable && mode != LightMode::Recommended) {
             throw std::invalid_argument("Unknown RandomX light mode");
         }
+        if (worker_count == 0 || worker_count > 16) {
+            throw std::invalid_argument("RandomX light worker count must be between 1 and 16");
+        }
         if (mode == LightMode::Recommended) {
-            // Only light-compatible CPU features; never request full memory
-            // or large pages. Retain platform-recommended secure JIT policy.
             const auto flags = static_cast<randomx_flags>(
                 randomx_get_flags() & (RANDOMX_FLAG_HARD_AES |
                     RANDOMX_FLAG_JIT | RANDOMX_FLAG_SECURE |
                     RANDOMX_FLAG_ARGON2));
-            if (flags != RANDOMX_FLAG_DEFAULT && Initialize(seed_key, flags)) {
+            if (flags != RANDOMX_FLAG_DEFAULT &&
+                Initialize(seed_key, flags, worker_count)) {
                 active_mode = LightMode::Recommended;
                 return;
             }
         }
-        if (!Initialize(seed_key, RANDOMX_FLAG_DEFAULT)) {
+        if (!Initialize(seed_key, RANDOMX_FLAG_DEFAULT, worker_count)) {
             throw ResourceError("RandomX V2 light cache or VM allocation failed");
         }
     }
 };
 
 LightHasher::LightHasher(std::span<const std::byte> seed_key)
-    : LightHasher(seed_key, LightMode::Portable)
+    : LightHasher(seed_key, LightMode::Portable, 1)
 {
 }
 
 LightHasher::LightHasher(std::span<const std::byte> seed_key, LightMode mode)
-    : impl_(std::make_unique<Impl>(seed_key, mode))
+    : LightHasher(seed_key, mode, 1)
+{
+}
+
+LightHasher::LightHasher(std::span<const std::byte> seed_key, LightMode mode,
+                         std::size_t worker_count)
+    : impl_(std::make_unique<Impl>(seed_key, mode, worker_count))
 {
 }
 
@@ -95,26 +114,48 @@ LightMode LightHasher::ActiveMode() const noexcept
     return impl_->active_mode;
 }
 
+std::size_t LightHasher::WorkerCount() const noexcept
+{
+    return impl_->workers.size();
+}
+
 Digest LightHasher::Hash(std::span<const std::byte> input) const
+{
+    return HashForWorker(0, input);
+}
+
+Digest LightHasher::HashForWorker(std::size_t worker_index,
+                                  std::span<const std::byte> input) const
 {
     if (input.empty()) {
         throw std::invalid_argument("RandomX input must be nonempty");
     }
-    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if (worker_index >= impl_->workers.size()) {
+        throw std::out_of_range("Invalid RandomX light worker index");
+    }
+    auto& worker = *impl_->workers[worker_index];
+    std::lock_guard<std::mutex> lock(worker.mutex);
     Digest result{};
-    randomx_calculate_hash(
-        impl_->vm.get(), input.data(), input.size(), result.data());
+    randomx_calculate_hash(worker.vm.get(), input.data(), input.size(),
+                           result.data());
     return result;
 }
 
 Digest LightHasher::Hash80ByteHeader(
     std::span<const std::byte> serialized_header) const
 {
+    return Hash80ByteHeaderForWorker(0, serialized_header);
+}
+
+Digest LightHasher::Hash80ByteHeaderForWorker(
+    std::size_t worker_index,
+    std::span<const std::byte> serialized_header) const
+{
     if (serialized_header.size() != 80) {
         throw std::invalid_argument(
             "RandomX block header must be exactly 80 serialized bytes");
     }
-    return Hash(serialized_header);
+    return HashForWorker(worker_index, serialized_header);
 }
 
 
