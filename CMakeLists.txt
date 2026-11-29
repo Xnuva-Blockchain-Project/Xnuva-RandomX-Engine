@@ -9,7 +9,18 @@ set(RANDOMX_FOUNDATION_SOURCE_DIR "" CACHE PATH
 set(RANDOMX_FOUNDATION_PIN
     "853a3171ece198f60b5125a16dca83d68a8f53c3")
 
-if(RANDOMX_FOUNDATION_SOURCE_DIR)
+if(TARGET randomx)
+  # Parent coin already owns the verified vendor target. Never add it twice.
+  if(NOT RANDOMX_FOUNDATION_SOURCE_DIR)
+    message(FATAL_ERROR "Existing randomx target requires explicit verified RANDOMX_FOUNDATION_SOURCE_DIR")
+  endif()
+  set(RANDOMX_FOUNDATION_RX_ROOT "${RANDOMX_FOUNDATION_SOURCE_DIR}")
+  if(NOT EXISTS "${RANDOMX_FOUNDATION_RX_ROOT}/src/randomx.h" OR
+     NOT EXISTS "${RANDOMX_FOUNDATION_RX_ROOT}/CMakeLists.txt")
+    message(FATAL_ERROR "Existing RandomX target requires a valid vendor source directory")
+  endif()
+  message(STATUS "Reusing parent RandomX target; verify target provenance independently")
+elseif(RANDOMX_FOUNDATION_SOURCE_DIR)
   if(NOT EXISTS "${RANDOMX_FOUNDATION_SOURCE_DIR}/src/randomx.h" OR
      NOT EXISTS "${RANDOMX_FOUNDATION_SOURCE_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "Local RandomX directory must contain CMakeLists.txt and src/randomx.h")
