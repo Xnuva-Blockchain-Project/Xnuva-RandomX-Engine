@@ -106,7 +106,7 @@ struct FullHasher::Impl {
     std::vector<std::unique_ptr<Worker>> workers;
 
     explicit Impl(std::span<const std::byte> seed_key,
-                  std::size_t worker_count, MiningMode mode, std::stop_token stop)
+                  std::size_t worker_count, MiningMode mode, std::stop_token stop, PreparationProgress* progress)
     {
         if (seed_key.empty()) {
             throw std::invalid_argument("RandomX seed key must be nonempty");
@@ -117,6 +117,10 @@ struct FullHasher::Impl {
         }
 
         const auto check_stop = [&] { if (stop.stop_requested()) throw PreparationCancelled{}; };
+        if (progress) {
+            progress->completed_items.store(0);
+            progress->total_items.store(0);
+        }
         check_stop();
         const auto recommended = mode == MiningMode::accelerated ? randomx_get_flags() : RANDOMX_FLAG_DEFAULT;
         const auto cache_flags = static_cast<randomx_flags>(recommended & (RANDOMX_FLAG_JIT | RANDOMX_FLAG_ARGON2));
@@ -140,6 +144,8 @@ struct FullHasher::Impl {
         if (count == 0) {
             throw std::runtime_error("RandomX dataset has zero items");
         }
+
+        if (progress) progress->total_items.store(count);
 
         // Independent, non-overlapping dataset ranges.
         // All workers finish before the V2 mining VM is created.
@@ -166,6 +172,7 @@ struct FullHasher::Impl {
                         const auto length=std::min(chunk,items-done);
                         randomx_init_dataset(dataset.get(),cache.get(),start+done,length);
                         done+=length;
+                        if (progress) progress->completed_items.fetch_add(length);
                     }
                 });
 
@@ -213,8 +220,8 @@ FullHasher::FullHasher(std::span<const std::byte> seed_key,
 }
 
 FullHasher::FullHasher(std::span<const std::byte> seed_key, std::size_t worker_count,
-                       MiningMode mode, std::stop_token stop)
-    : impl_(std::make_unique<Impl>(seed_key,worker_count,mode,stop))
+                       MiningMode mode, std::stop_token stop, PreparationProgress* progress)
+    : impl_(std::make_unique<Impl>(seed_key,worker_count,mode,stop,progress))
 {
 }
 

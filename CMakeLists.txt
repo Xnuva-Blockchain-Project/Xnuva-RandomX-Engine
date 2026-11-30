@@ -59,6 +59,10 @@ target_link_libraries(xnuva_randomx_foundation
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(randomx-preparation-cancellation tests/preparation_cancellation.cpp)
+  target_link_libraries(randomx-preparation-cancellation PRIVATE xnuva::randomx_foundation)
+  add_test(NAME randomx-v2-preparation-cancellation COMMAND randomx-preparation-cancellation)
+  set_tests_properties(randomx-v2-preparation-cancellation PROPERTIES TIMEOUT 120)
   add_executable(randomx-concurrent-worker-equivalence
     tests/concurrent_worker_equivalence.cpp)
   target_compile_features(randomx-concurrent-worker-equivalence

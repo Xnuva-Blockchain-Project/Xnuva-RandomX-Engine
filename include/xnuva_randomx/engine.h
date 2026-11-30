@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -43,6 +44,13 @@ private:
 
 enum class MiningMode { portable, accelerated };
 
+// Optional caller-owned telemetry; use one instance per construction.
+// Must outlive the constructor, including any dataset initialization workers.
+struct PreparationProgress {
+    std::atomic<unsigned long> total_items{0};
+    std::atomic<unsigned long> completed_items{0};
+};
+
 class PreparationCancelled : public std::runtime_error {
 public:
     PreparationCancelled(): std::runtime_error("RandomX dataset preparation cancelled") {}
@@ -56,7 +64,8 @@ public:
                         std::size_t worker_count = 1);
     // Explicit opt-in candidate. The original constructor remains portable.
     FullHasher(std::span<const std::byte> seed_key, std::size_t worker_count,
-               MiningMode mode, std::stop_token stop = {});
+               MiningMode mode, std::stop_token stop = {},
+               PreparationProgress* progress = nullptr);
     ~FullHasher();
 
     FullHasher(const FullHasher&) = delete;
