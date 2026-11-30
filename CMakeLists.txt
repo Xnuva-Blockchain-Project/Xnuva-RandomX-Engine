@@ -67,6 +67,8 @@ if(BUILD_TESTING)
     PRIVATE xnuva::randomx_foundation)
   add_test(NAME randomx-v2-concurrent-worker-equivalence
            COMMAND randomx-concurrent-worker-equivalence)
+  add_test(NAME randomx-v2-accelerated-worker-equivalence
+           COMMAND randomx-concurrent-worker-equivalence --accelerated)
   add_executable(randomx-full-memory-equivalence
     tests/full_memory_equivalence.cpp)
   target_compile_features(randomx-full-memory-equivalence

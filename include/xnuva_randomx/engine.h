@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <stop_token>
+#include <stdexcept>
 
 namespace xnuva::randomx_foundation {
 
@@ -39,12 +41,22 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+enum class MiningMode { portable, accelerated };
+
+class PreparationCancelled : public std::runtime_error {
+public:
+    PreparationCancelled(): std::runtime_error("RandomX dataset preparation cancelled") {}
+};
+
 // Optional full-memory RandomX V2 hashing engine.
 // Intended for mining; ordinary validating nodes may use LightHasher.
 class FullHasher final {
 public:
     explicit FullHasher(std::span<const std::byte> seed_key,
                         std::size_t worker_count = 1);
+    // Explicit opt-in candidate. The original constructor remains portable.
+    FullHasher(std::span<const std::byte> seed_key, std::size_t worker_count,
+               MiningMode mode, std::stop_token stop = {});
     ~FullHasher();
 
     FullHasher(const FullHasher&) = delete;
@@ -55,6 +67,8 @@ public:
     [[nodiscard]] Digest Hash(std::span<const std::byte> input) const;
     [[nodiscard]] Digest Hash80ByteHeader(
         std::span<const std::byte> serialized_header) const;
+
+    [[nodiscard]] std::uint32_t WorkerFlags(std::size_t worker_index) const;
 
     // Each worker has its own VM. The dataset is shared.
     [[nodiscard]] Digest HashForWorker(

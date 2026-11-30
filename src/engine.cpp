@@ -97,6 +97,7 @@ using DatasetPtr = std::unique_ptr<randomx_dataset, DatasetDeleter>;
 struct FullHasher::Impl {
     struct Worker {
         VMPtr vm;
+        randomx_flags flags{RANDOMX_FLAG_DEFAULT};
         mutable std::mutex mutex;
     };
 
@@ -105,7 +106,7 @@ struct FullHasher::Impl {
     std::vector<std::unique_ptr<Worker>> workers;
 
     explicit Impl(std::span<const std::byte> seed_key,
-                  std::size_t worker_count)
+                  std::size_t worker_count, MiningMode mode, std::stop_token stop)
     {
         if (seed_key.empty()) {
             throw std::invalid_argument("RandomX seed key must be nonempty");
@@ -115,12 +116,20 @@ struct FullHasher::Impl {
                 "RandomX worker count must be between 1 and 16");
         }
 
-        cache.reset(randomx_alloc_cache(RANDOMX_FLAG_DEFAULT));
+        const auto check_stop = [&] { if (stop.stop_requested()) throw PreparationCancelled{}; };
+        check_stop();
+        const auto recommended = mode == MiningMode::accelerated ? randomx_get_flags() : RANDOMX_FLAG_DEFAULT;
+        const auto cache_flags = static_cast<randomx_flags>(recommended & (RANDOMX_FLAG_JIT | RANDOMX_FLAG_ARGON2));
+        cache.reset(randomx_alloc_cache(cache_flags));
+        if (!cache && cache_flags != RANDOMX_FLAG_DEFAULT)
+            cache.reset(randomx_alloc_cache(RANDOMX_FLAG_DEFAULT));
         if (!cache) {
             throw std::runtime_error("RandomX full-mode cache allocation failed");
         }
 
+        // The upstream cache initialization call itself is not interruptible.
         randomx_init_cache(cache.get(), seed_key.data(), seed_key.size());
+        check_stop();
 
         dataset.reset(randomx_alloc_dataset(RANDOMX_FLAG_DEFAULT));
         if (!dataset) {
@@ -151,13 +160,14 @@ struct FullHasher::Impl {
                 const unsigned long items =
                     base + (i < remainder ? 1UL : 0UL);
 
-                workers.emplace_back(
-                    &randomx_init_dataset,
-                    dataset.get(),
-                    cache.get(),
-                    start,
-                    items
-                );
+                workers.emplace_back([&, start, items] {
+                    constexpr unsigned long chunk = 16384;
+                    for (unsigned long done=0; done<items && !stop.stop_requested();) {
+                        const auto length=std::min(chunk,items-done);
+                        randomx_init_dataset(dataset.get(),cache.get(),start+done,length);
+                        done+=length;
+                    }
+                });
 
                 start += items;
             }
@@ -167,16 +177,23 @@ struct FullHasher::Impl {
         }
 
 
+        check_stop();
         workers.reserve(worker_count);
 
         for (std::size_t i = 0; i < worker_count; ++i) {
+            check_stop();
             auto worker = std::make_unique<Worker>();
 
-            worker->vm.reset(randomx_create_vm(
-                static_cast<randomx_flags>(
-                    RANDOMX_FLAG_V2 | RANDOMX_FLAG_FULL_MEM),
-                nullptr,
-                dataset.get()));
+            const unsigned base_flags = RANDOMX_FLAG_V2 | RANDOMX_FLAG_FULL_MEM;
+            const unsigned aes = recommended & RANDOMX_FLAG_HARD_AES;
+            const unsigned jit = recommended & RANDOMX_FLAG_JIT;
+            // Prefer W^X JIT; fall back to hardware AES only, then portable V2.
+            for (const auto flags : {base_flags | aes | jit | (jit ? unsigned(RANDOMX_FLAG_SECURE) : 0u),
+                                     base_flags | aes, base_flags}) {
+                worker->flags=static_cast<randomx_flags>(flags);
+                worker->vm.reset(randomx_create_vm(worker->flags,nullptr,dataset.get()));
+                if (worker->vm) break;
+            }
 
             if (!worker->vm) {
                 throw std::runtime_error(
@@ -185,16 +202,29 @@ struct FullHasher::Impl {
 
             workers.push_back(std::move(worker));
         }
+        check_stop();
     }
 };
 
 FullHasher::FullHasher(std::span<const std::byte> seed_key,
                        std::size_t worker_count)
-    : impl_(std::make_unique<Impl>(seed_key, worker_count))
+    : FullHasher(seed_key,worker_count,MiningMode::portable)
+{
+}
+
+FullHasher::FullHasher(std::span<const std::byte> seed_key, std::size_t worker_count,
+                       MiningMode mode, std::stop_token stop)
+    : impl_(std::make_unique<Impl>(seed_key,worker_count,mode,stop))
 {
 }
 
 FullHasher::~FullHasher() = default;
+
+std::uint32_t FullHasher::WorkerFlags(std::size_t worker_index) const
+{
+    if (worker_index >= impl_->workers.size()) throw std::out_of_range("Invalid RandomX worker index");
+    return static_cast<std::uint32_t>(impl_->workers[worker_index]->flags);
+}
 
 Digest FullHasher::Hash(std::span<const std::byte> input) const
 {
