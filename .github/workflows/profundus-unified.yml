@@ -1,0 +1,50 @@
+name: Profundus six-coin unified RandomX
+on:
+  push:
+    branches: [development/profundus-six-coin-unified]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shared-engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch reviewed immutable vendor
+        run: |
+          git init "$RUNNER_TEMP/vendor"
+          git -C "$RUNNER_TEMP/vendor" fetch --depth=1 https://github.com/Xnuva-Blockchain-Project/Xnuva.git 853a3171ece198f60b5125a16dca83d68a8f53c3
+          git -C "$RUNNER_TEMP/vendor" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/vendor" rev-parse HEAD)" = 853a3171ece198f60b5125a16dca83d68a8f53c3
+      - name: Build complete engine and tests
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DRANDOMX_FOUNDATION_SOURCE_DIR="$RUNNER_TEMP/vendor/src/randomx"
+          cmake --build "$RUNNER_TEMP/build" --parallel 2
+      - name: Run all six registered engine tests serially
+        run: |
+          ctest --test-dir "$RUNNER_TEMP/build" --parallel 1 --output-on-failure --no-tests=error --output-junit "$RUNNER_TEMP/results.xml"
+          python3 -B - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+          cases=list(ET.parse(pathlib.Path(os.environ["RUNNER_TEMP"])/"results.xml").getroot().iter("testcase"))
+          expected={"randomx-v2-preparation-cancellation","randomx-v2-light-worker-equivalence","randomx-v2-concurrent-worker-equivalence","randomx-v2-accelerated-worker-equivalence","randomx-full-memory-v2-equivalence","randomx-foundation-v2-vectors"}
+          names=[c.attrib["name"] for c in cases]
+          assert len(names)==len(expected) and set(names)==expected,names
+          assert all(c.find("failure") is None and c.find("error") is None and c.find("skipped") is None for c in cases)
+          PY
+      - name: Verify parent-owned vendor target compatibility
+        run: |
+          mkdir "$RUNNER_TEMP/parent"
+          cat > "$RUNNER_TEMP/parent/CMakeLists.txt" <<'EOF'
+          cmake_minimum_required(VERSION 3.22)
+          project(ParentCompatibility LANGUAGES C CXX ASM)
+          set(BUILD_TESTING OFF)
+          add_subdirectory("$ENV{RUNNER_TEMP}/vendor/src/randomx" vendor EXCLUDE_FROM_ALL)
+          set(RANDOMX_FOUNDATION_SOURCE_DIR "$ENV{RUNNER_TEMP}/vendor/src/randomx")
+          add_subdirectory("$ENV{GITHUB_WORKSPACE}" shared)
+          EOF
+          cmake -S "$RUNNER_TEMP/parent" -B "$RUNNER_TEMP/parent-build" -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/parent-build" --target xnuva_randomx_foundation --parallel 2
+          test -z "$(git status --porcelain --untracked-files=all)"
