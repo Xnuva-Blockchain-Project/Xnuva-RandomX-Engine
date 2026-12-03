@@ -4,8 +4,12 @@ project(XnuvaRandomXFoundation VERSION 0.1.0 LANGUAGES C CXX ASM)
 # Standalone reusable RandomX v2 hashing library.
 # This project NEVER chooses a fork height, changes blockchain consensus
 # or creates/starts a mining daemon.
-set(RANDOMX_FOUNDATION_SOURCE_DIR "" CACHE PATH
-    "Optional local src/randomx checkout. Empty uses pinned XNUVA source.")
+# Preserve an explicitly supplied normal variable from an embedding project.
+# CMake CMP0126 OLD otherwise removes it when creating the cache entry.
+if(NOT DEFINED RANDOMX_FOUNDATION_SOURCE_DIR)
+  set(RANDOMX_FOUNDATION_SOURCE_DIR "" CACHE PATH
+      "Optional local src/randomx checkout. Empty uses pinned XNUVA source.")
+endif()
 set(RANDOMX_FOUNDATION_PIN
     "853a3171ece198f60b5125a16dca83d68a8f53c3")
 
