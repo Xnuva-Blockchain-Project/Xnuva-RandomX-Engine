@@ -9,10 +9,12 @@
 #include <iostream>
 #include <stdexcept>
 #include <thread>
+#include <chrono>
+#include <string_view>
 
 using namespace xnuva::randomx_foundation;
 
-int main()
+int main(int argc, char** argv)
 {
     std::array<std::byte, 32> seed{};
     for (std::size_t i = 0; i < seed.size(); ++i)
@@ -21,7 +23,20 @@ int main()
     constexpr std::size_t worker_count = 4;
 
     std::cout << "Initialising shared V2 dataset...\n";
-    FullHasher full{seed, worker_count};
+    const auto mode=argc>1 && std::string_view(argv[1])=="--accelerated"
+        ? MiningMode::accelerated : MiningMode::portable;
+    std::stop_source cancelled;
+    cancelled.request_stop();
+    bool cancelled_ok=false;
+    try { FullHasher invalid{seed,worker_count,mode,cancelled.get_token()}; }
+    catch (const PreparationCancelled&) { cancelled_ok=true; }
+    if (!cancelled_ok) throw std::runtime_error("FAIL: pre-cancelled preparation accepted");
+    const auto prepare_start=std::chrono::steady_clock::now();
+    FullHasher full{seed,worker_count,mode};
+    std::cout << "Preparation seconds: " << std::chrono::duration<double>(
+        std::chrono::steady_clock::now()-prepare_start).count() << '\n';
+    for (std::size_t w=0;w<worker_count;++w)
+        std::cout << "Worker " << w << " flags: " << full.WorkerFlags(w) << '\n';
     LightHasher light{seed};
 
     std::array<std::array<std::byte, 80>, worker_count> headers{};
@@ -121,6 +136,21 @@ int main()
     }
 
     std::cout << "PASS: 12 concurrent rounds, 48 hashes\n";
+    const auto bench_start=std::chrono::steady_clock::now();
+    constexpr unsigned iterations=128;
+    std::array<std::thread,worker_count> benchmark;
+    std::array<Digest,worker_count> final_hashes{};
+    for (std::size_t w=0;w<worker_count;++w) benchmark[w]=std::thread([&,w] {
+        for (unsigned i=0;i<iterations;++i) {
+            headers[w][78]=std::byte(i);
+            final_hashes[w]=full.Hash80ByteHeaderForWorker(w,headers[w]);
+        }
+    });
+    for (auto& job:benchmark) job.join();
+    const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-bench_start).count();
+    for (std::size_t w=0;w<worker_count;++w)
+        if (final_hashes[w]!=light.Hash80ByteHeader(headers[w])) throw std::runtime_error("FAIL: benchmark hash mismatch");
+    std::cout << "Four-worker hashing-only H/s: " << worker_count*iterations/seconds << '\n';
 
     // Invalid counts must fail before dataset allocation.
     for (std::size_t invalid_count : {std::size_t{0},
