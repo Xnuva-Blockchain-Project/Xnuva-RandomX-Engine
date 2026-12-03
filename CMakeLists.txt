@@ -70,6 +70,10 @@ target_link_libraries(xnuva_randomx_foundation
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(randomx-preparation-cancellation tests/preparation_cancellation.cpp)
+  target_link_libraries(randomx-preparation-cancellation PRIVATE xnuva::randomx_foundation)
+  add_test(NAME randomx-v2-preparation-cancellation COMMAND randomx-preparation-cancellation)
+  set_tests_properties(randomx-v2-preparation-cancellation PROPERTIES TIMEOUT 120)
   add_executable(randomx-light-worker-equivalence tests/light_worker_equivalence.cpp)
   target_link_libraries(randomx-light-worker-equivalence PRIVATE xnuva::randomx_foundation)
   add_test(NAME randomx-v2-light-worker-equivalence COMMAND randomx-light-worker-equivalence)
@@ -81,6 +85,7 @@ if(BUILD_TESTING)
     PRIVATE xnuva::randomx_foundation)
   add_test(NAME randomx-v2-concurrent-worker-equivalence
            COMMAND randomx-concurrent-worker-equivalence)
+  add_test(NAME randomx-v2-accelerated-worker-equivalence COMMAND randomx-concurrent-worker-equivalence --accelerated)
   add_executable(randomx-full-memory-equivalence
     tests/full_memory_equivalence.cpp)
   target_compile_features(randomx-full-memory-equivalence
